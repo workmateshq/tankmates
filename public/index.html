@@ -127,6 +127,17 @@
     .sound-toggle.off { color: #8a8070; border-color: #5a4a3d; }
     .sound-toggle.off .off-slash { display: inline; }
     .sound-toggle.off .on-waves { display: none; }
+    /* The sound effects' volume: a slider under its button. */
+    .sfx-vol { position: relative; display: inline-flex; }
+    .sfx-pop {
+      position: absolute; top: calc(100% + 8px); right: -4px; z-index: 20; display: flex; align-items: center; gap: 10px;
+      padding: 8px 12px; border-radius: 6px; background: #12160c; border: 2px solid #a97d5d; color: #f5e6c8;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+    }
+    .sfx-pop[hidden] { display: none; }
+    .sound-toggles[hidden] { display: none; }
+    .sfx-pop input[type="range"] { width: 130px; margin: 0; accent-color: #ffe600; }
+    .sfx-pop output { min-width: 3.2em; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
     /* Last 10 seconds: bright red with a pulse on every tick. */
     #timer.low { color: #ff3b30; }
     #timer.pulse { animation: timer-pulse 0.45s ease-out; }
@@ -220,9 +231,12 @@
           <button type="button" class="sound-toggle" id="music-toggle" aria-pressed="true" aria-label="Music" title="Music on/off">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l11-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.5" fill="currentColor"/><circle cx="17.5" cy="16" r="2.5" fill="currentColor"/><path class="off-slash" d="M3 3l18 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
           </button>
-          <button type="button" class="sound-toggle" id="sfx-toggle" aria-pressed="true" aria-label="Sound effects" title="Sound effects on/off">
+          <span class="sfx-vol">
+          <button type="button" class="sound-toggle" id="sfx-toggle" aria-haspopup="true" aria-expanded="false" aria-label="Sound effects volume" title="Sound effects">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="on-waves" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="off-slash" d="M3 3l18 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
           </button>
+            <span class="sfx-pop" id="sfx-pop" hidden><input type="range" min="0" max="100" step="1" aria-label="Sound effects volume"><output></output></span>
+          </span>
         </div>
       </div>
     </div>

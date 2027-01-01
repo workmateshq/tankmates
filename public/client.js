@@ -54,7 +54,7 @@
       comp.threshold.value = -14;
       comp.ratio.value = 6;
       master = audioCtx.createGain();
-      master.gain.value = soundPrefs.sfx ? SFX_GAIN : 0;
+      master.gain.value = sfxGain();
       master.connect(comp).connect(audioCtx.destination);
       noiseBuffer = audioCtx.createBuffer(1, audioCtx.sampleRate * 2, audioCtx.sampleRate);
       const data = noiseBuffer.getChannelData(0);
@@ -104,38 +104,83 @@
         el.pause();
         el.currentTime = 0;
       },
-      setMuted(m) {
-        el.muted = m;
+      // The player's music level: 1 as the game plays it, 0 off, up to 2 (from Workmates).
+      setLevel(k) {
+        el.volume = Math.min(1, 0.2 * Math.max(0, k));
+        el.muted = k <= 0;
       },
     };
   })();
 
-  // ---------- Music and sound effects on/off ----------
-  // Two buttons beside the clock. Each player's choice is remembered on their device and only
-  // affects them. Effects all go through the master gain; music is muted on its own player.
+  // ---------- Music and sound effects ----------
+  // Beside the clock: music on/off, and the sound effects' volume (click the speaker for a
+  // slider; at 0% they're off). Each player's own, remembered on their device.
+  // Inside Workmates, its game window has a volume slider in its header and sends us the level
+  // ({ workmates: 'music', volume: 0–1 }; 0.5 is as loud as we play it anyway). That one sets
+  // the music and the sound effects both, and ours aren't shown; opened on its own, they are.
   const soundPrefs = (() => {
-    const read = (k) => { try { return localStorage.getItem(`tankmates-${k}`) !== 'off'; } catch { return true; } };
-    return { music: read('music'), sfx: read('sfx') };
+    const read = (k) => { try { return localStorage.getItem(`tankmates-${k}`); } catch { return null; } };
+    const v = Number(read('sfxVolume'));
+    return {
+      music: read('music') !== 'off',
+      sfx: read('sfxVolume') != null && Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : read('sfx') === 'off' ? 0 : 100,
+      workmates: null, // Workmates' music level, once it's sent one
+    };
   })();
+  const saveSoundPref = (k, v) => { try { localStorage.setItem(`tankmates-${k}`, String(v)); } catch { /* private mode */ } };
   const SFX_GAIN = 0.9;
+  const sfxGain = () => (soundPrefs.workmates != null ? Math.min(1, SFX_GAIN * soundPrefs.workmates * 2) : SFX_GAIN * soundPrefs.sfx / 100);
+  const musicLevel = () => (soundPrefs.workmates != null ? soundPrefs.workmates * 2 : soundPrefs.music ? 1 : 0);
+  const sfxPop = document.getElementById('sfx-pop');
+  const sfxSlider = sfxPop.querySelector('input');
   function applySoundPrefs() {
-    if (master) master.gain.value = soundPrefs.sfx ? SFX_GAIN : 0;
-    music.setMuted(!soundPrefs.music);
-    [['music-toggle', soundPrefs.music, 'Music'], ['sfx-toggle', soundPrefs.sfx, 'Sound effects']].forEach(([id, on, label]) => {
-      const btn = document.getElementById(id);
-      btn.setAttribute('aria-pressed', String(on));
-      btn.classList.toggle('off', !on);
-      btn.title = `${label} ${on ? 'on' : 'off'} (click to turn ${on ? 'off' : 'on'})`;
-    });
+    if (master) master.gain.value = sfxGain();
+    music.setLevel(musicLevel());
+    document.querySelector('.sound-toggles').hidden = soundPrefs.workmates != null;
+    if (soundPrefs.workmates != null) closeSfxPop();
+    const mb = document.getElementById('music-toggle');
+    mb.setAttribute('aria-pressed', String(soundPrefs.music));
+    mb.classList.toggle('off', !soundPrefs.music);
+    mb.title = `Music ${soundPrefs.music ? 'on' : 'off'} (click to turn ${soundPrefs.music ? 'off' : 'on'})`;
+    const sb = document.getElementById('sfx-toggle'), v = soundPrefs.sfx;
+    sb.classList.toggle('off', v === 0);
+    sb.title = v === 0 ? 'Sound effects off' : `Sound effects ${v}%`;
+    if (document.activeElement !== sfxSlider) sfxSlider.value = String(v);
+    sfxPop.querySelector('output').textContent = `${v}%`;
   }
-  [['music-toggle', 'music'], ['sfx-toggle', 'sfx']].forEach(([id, key]) => {
-    document.getElementById(id).addEventListener('click', (e) => {
-      soundPrefs[key] = !soundPrefs[key];
-      try { localStorage.setItem(`tankmates-${key}`, soundPrefs[key] ? 'on' : 'off'); } catch { /* private mode */ }
-      applySoundPrefs();
-      // A mouse click shouldn't leave focus here, or Space would toggle it again instead of playing.
-      if (e.detail) e.currentTarget.blur();
-    });
+  document.getElementById('music-toggle').addEventListener('click', (e) => {
+    soundPrefs.music = !soundPrefs.music;
+    saveSoundPref('music', soundPrefs.music ? 'on' : 'off');
+    applySoundPrefs();
+    // A mouse click shouldn't leave focus here, or Space would toggle it again instead of playing.
+    if (e.detail) e.currentTarget.blur();
+  });
+  const sfxBtn = document.getElementById('sfx-toggle');
+  function closeSfxPop() {
+    if (sfxPop.hidden) return;
+    sfxPop.hidden = true;
+    sfxBtn.setAttribute('aria-expanded', 'false');
+    if (sfxPop.contains(document.activeElement)) document.activeElement.blur();
+  }
+  sfxBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!sfxPop.hidden) { closeSfxPop(); if (e.detail) sfxBtn.blur(); return; }
+    sfxPop.hidden = false;
+    sfxBtn.setAttribute('aria-expanded', 'true');
+    sfxSlider.focus();
+  });
+  sfxSlider.addEventListener('input', () => {
+    soundPrefs.sfx = Number(sfxSlider.value);
+    saveSoundPref('sfxVolume', soundPrefs.sfx);
+    applySoundPrefs();
+  });
+  sfxPop.addEventListener('keydown', (e) => { if (e.key === 'Escape' || e.key === 'Enter') { closeSfxPop(); sfxBtn.focus(); } });
+  document.addEventListener('pointerdown', (e) => { if (!e.target.closest || !e.target.closest('.sfx-vol')) closeSfxPop(); });
+  window.addEventListener('message', (e) => {
+    const d = e.data;
+    if (e.source !== window.parent || !d || d.workmates !== 'music' || typeof d.volume !== 'number') return;
+    soundPrefs.workmates = Math.min(1, Math.max(0, d.volume));
+    applySoundPrefs();
   });
   applySoundPrefs();
 
@@ -1417,7 +1462,7 @@
   }
 
   window.addEventListener('keydown', (e) => {
-    if (!state.playing || (e.target.closest && e.target.closest('.sound-toggle'))) return;
+    if (!state.playing || (e.target.closest && e.target.closest('.sound-toggles'))) return;
     const control = KEY_TO_CONTROL[e.key];
     if (!control) return;
     e.preventDefault();
